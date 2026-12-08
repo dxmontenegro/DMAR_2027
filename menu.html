@@ -147,11 +147,11 @@
         <span class="tag">ACESSO DISPONÍVEL</span>
       </button>
 
-      <button class="tile" type="button" data-module="Conselho Escolar 2027">
+      <button class="tile" type="button" data-module="Conselho de Classe 2027">
         <div class="tile-top"><span class="symbol">◇</span></div>
-        <h2>Conselho Escolar 2027</h2>
-        <p>Ambiente de gestão e consulta do Conselho Escolar.</p>
-        <span class="tag">EM PREPARAÇÃO</span>
+        <h2>Conselho de Classe 2027</h2>
+        <p>Acompanhamento pedagógico, registros bimestrais e relatórios dos estudantes.</p>
+        <span class="tag">ACESSO DISPONÍVEL</span>
       </button>
     </section>
 
@@ -317,6 +317,12 @@
     document.querySelectorAll("[data-module]").forEach((button) => {
       button.addEventListener("click", () => {
         const moduleName = button.dataset.module;
+
+        // Conselho de Classe 2027.
+        if (moduleName === "Conselho de Classe 2027") {
+          window.location.href = "conselho.html";
+          return;
+        }
 
         // Módulo de cadastro de alunos.
         if (moduleName === "Cadastrar Aluno") {

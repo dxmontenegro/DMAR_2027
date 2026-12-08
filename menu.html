@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1220">
+  <title>Menu | Plataforma 2027 - EEMTI Dragão do Mar</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg:#0b1220; --panel:#142136; --panel2:#0f1b2c; --text:#eef4fc;
+      --muted:#9aabc0; --line:#2a3b53; --gold:#e5b94f; --gold2:#f2cf79;
+      --green:#8ed6ad; --red:#ffc0c0;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; color:var(--text);
+      font-family:Inter,"Segoe UI",Arial,sans-serif;
+      background:radial-gradient(ellipse at top,#1c2d45 0%,var(--bg) 62%);
+    }
+    .page { width:min(1120px,100%); margin:0 auto; padding:28px 22px 34px; }
+    .topbar {
+      display:flex; align-items:center; justify-content:space-between; gap:18px;
+      padding:18px 20px; border:1px solid var(--line); border-radius:18px;
+      background:#111d2ee8; box-shadow:0 16px 45px #0004;
+    }
+    .brand { display:flex; align-items:center; gap:15px; min-width:0; }
+    .brand img { width:68px; height:68px; object-fit:contain; flex:0 0 auto; }
+    .school { font-size:13px; font-weight:800; letter-spacing:1.6px; color:var(--gold2); }
+    .portal { margin-top:6px; font-size:12px; color:var(--muted); letter-spacing:1.2px; }
+    .account { display:flex; align-items:flex-end; flex-direction:column; gap:8px; min-width:0; }
+    .role {
+      display:inline-flex; align-items:center; gap:7px; padding:6px 10px;
+      border-radius:999px; border:1px solid #806a35; color:var(--gold2);
+      background:#e5b94f14; font-size:11px; font-weight:800; letter-spacing:.7px;
+    }
+    .role.teacher { border-color:#52647c; color:#c1cede; background:#8294aa14; }
+    .email { max-width:310px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
+    .logout {
+      border:1px solid var(--line); background:#17263b; color:#dce6f2;
+      padding:9px 13px; border-radius:9px; font-size:12px; font-weight:700; cursor:pointer;
+    }
+    .logout:hover { border-color:var(--gold); color:var(--gold2); }
+    .intro { margin:32px 2px 20px; }
+    h1 { margin:0; font-size:clamp(23px,4vw,30px); letter-spacing:.2px; }
+    .intro p { margin:8px 0 0; color:var(--muted); font-size:14px; }
+    .section-label {
+      margin:25px 2px 12px; color:#8294aa; font-size:11px; font-weight:800;
+      letter-spacing:1.5px; text-transform:uppercase;
+    }
+    .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
+    .tile {
+      position:relative; display:flex; flex-direction:column; min-height:164px;
+      padding:20px; text-align:left; color:var(--text); cursor:pointer;
+      border:1px solid var(--line); border-radius:16px;
+      background:linear-gradient(145deg,#18283e,#111d2e);
+      box-shadow:0 12px 28px #0002; transition:transform .18s,border-color .18s,background .18s;
+    }
+    .tile:hover:not(:disabled) { transform:translateY(-3px); border-color:#8a7441; background:linear-gradient(145deg,#1d3049,#142238); }
+    .tile:focus-visible,.logout:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
+    .tile:disabled { cursor:not-allowed; opacity:.34; filter:saturate(.55); }
+    .tile-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .symbol {
+      display:grid; place-items:center; width:43px; height:43px; border-radius:12px;
+      color:var(--gold2); background:#e5b94f16; border:1px solid #e5b94f28;
+      font-size:21px; font-weight:700;
+    }
+    .lock { color:#8c9bb0; font-size:16px; }
+    .tile h2 { margin:17px 0 7px; font-size:16px; line-height:1.3; }
+    .tile p { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+    .tag {
+      display:inline-block; align-self:flex-start; margin-top:13px; padding:5px 8px;
+      border-radius:6px; background:#ffffff0b; color:#aebbd0; font-size:10px;
+      font-weight:800; letter-spacing:.5px;
+    }
+    .tag.admin { color:var(--gold2); background:#e5b94f16; }
+    .tile.placeholder {
+      border-style:dashed; border-color:#40516a; background:linear-gradient(145deg,#121f31,#0e1928);
+    }
+    .tile.placeholder .symbol { color:#9aabc0; background:#8294aa12; border-color:#8294aa28; }
+    .tile.placeholder .tag { color:#9aabc0; }
+    .message {
+      display:none; margin:20px 0 0; padding:12px 14px; border-radius:10px;
+      border:1px solid var(--line); color:#dce6f2; background:#142136; font-size:13px;
+      line-height:1.5;
+    }
+    .message.show { display:block; }
+    .message.error { color:var(--red); border-color:#8b4545; background:#702c2c30; }
+    .footer { margin-top:28px; text-align:center; color:#718198; font-size:11px; }
+    .loading { min-height:70vh; display:grid; place-items:center; color:var(--muted); text-align:center; }
+    .loading strong { display:block; margin-bottom:7px; color:var(--text); }
+    @media(max-width:800px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:540px) {
+      .page { padding:15px 13px 25px; }
+      .topbar { align-items:flex-start; padding:14px; }
+      .brand { gap:10px; } .brand img { width:52px; height:52px; }
+      .school { font-size:11px; letter-spacing:1px; }
+      .portal { font-size:10px; }
+      .email { max-width:145px; font-size:10px; }
+      .logout { padding:8px 10px; }
+      .grid { grid-template-columns:1fr; gap:11px; }
+      .tile { min-height:142px; }
+      .intro { margin-top:25px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="app" style="display:none">
+    <header class="topbar">
+      <div class="brand">
+        <img src="imagem1.png" alt="Logomarca da EEMTI Dragão do Mar" onerror="this.style.display='none'">
+        <div>
+          <div class="school">EEMTI DRAGÃO DO MAR</div>
+          <div class="portal">PLATAFORMA 2027</div>
+        </div>
+      </div>
+      <div class="account">
+        <span class="role" id="roleBadge">VERIFICANDO PERFIL</span>
+        <span class="email" id="userEmail"></span>
+        <button class="logout" id="logoutButton" type="button">Sair da conta</button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <h1>Menu principal</h1>
+      <p>Selecione o ambiente que deseja acessar.</p>
+    </section>
+
+    <!-- =====================================================
+         ÁREA 1 — ADMINISTRAÇÃO E CADASTROS
+         Para incluir outro módulo, duplique um card e ajuste
+         título, descrição e destino no JavaScript.
+    ====================================================== -->
+    <div class="section-label">Administração e cadastros</div>
+    <section class="grid" aria-label="Administração e cadastros">
+      <button class="tile" id="generateIdButton" type="button">
+        <div class="tile-top"><span class="symbol">ID</span><span class="lock" id="generateLock"></span></div>
+        <h2>Gerar ID de Professor</h2>
+        <p id="generateDescription">Emissão de identificadores para cadastro de professores.</p>
+        <span class="tag admin" id="generateTag">SOMENTE ADMINISTRADORES</span>
+      </button>
+
+      <button class="tile" type="button" data-module="Cadastrar Aluno">
+        <div class="tile-top"><span class="symbol">＋</span></div>
+        <h2>Cadastrar Aluno</h2>
+        <p>Cadastro, consulta e organização dos dados dos estudantes.</p>
+        <span class="tag">ACESSO DISPONÍVEL</span>
+      </button>
+
+      <button class="tile" type="button" data-module="Conselho de Classe 2027">
+        <div class="tile-top"><span class="symbol">◇</span></div>
+        <h2>Conselho de Classe 2027</h2>
+        <p>Acompanhamento pedagógico, registros bimestrais e relatórios dos estudantes.</p>
+        <span class="tag">ACESSO DISPONÍVEL</span>
+      </button>
+    </section>
+
+    <!-- =====================================================
+         ÁREA 2 — ROTINAS ESCOLARES
+    ====================================================== -->
+    <div class="section-label">Rotinas escolares e acompanhamento</div>
+    <section class="grid" aria-label="Rotinas escolares">
+      <button class="tile" type="button" data-module="Ocorrências Disciplinares de Aluno">
+        <div class="tile-top"><span class="symbol">!</span></div>
+        <h2>Ocorrências Disciplinares</h2>
+        <p>Registro, acompanhamento e consulta de ocorrências dos estudantes.</p>
+        <span class="tag">ACESSO DISPONÍVEL</span>
+      </button>
+
+      <button class="tile" type="button" data-module="Reservas de Equipamentos">
+        <div class="tile-top"><span class="symbol">▣</span></div>
+        <h2>Reservas de Recursos</h2>
+        <p>Reserva de equipamentos e ambientes, histórico e registro de problemas.</p>
+        <span class="tag">ACESSO PARA PROFESSORES</span>
+      </button>
+
+      <button class="tile" type="button" data-module="Envio de Atividades">
+        <div class="tile-top"><span class="symbol">↗</span></div>
+        <h2>Envio de Atividades</h2>
+        <p>Espaço reservado para o módulo de envio e organização de atividades.</p>
+        <span class="tag">EM PREPARAÇÃO</span>
+      </button>
+    </section>
+
+    <!-- =====================================================
+         ÁREA 3 — ESPAÇOS PARA PRÓXIMOS MÓDULOS
+         Edite os cards abaixo quando os sistemas forem criados.
+         Para ativar: substitua data-module por um destino no
+         bloco de rotas do JavaScript.
+    ====================================================== -->
+    <div class="section-label">Outros módulos da plataforma</div>
+    <section class="grid" aria-label="Espaços para novos módulos">
+      <button class="tile placeholder" type="button" data-placeholder="Módulo 01">
+        <div class="tile-top"><span class="symbol">＋</span></div>
+        <h2>Novo módulo 01</h2>
+        <p>Espaço reservado. Edite este cartão quando o módulo estiver pronto.</p>
+        <span class="tag">ESPAÇO RESERVADO</span>
+      </button>
+
+      <button class="tile placeholder" type="button" data-placeholder="Módulo 02">
+        <div class="tile-top"><span class="symbol">＋</span></div>
+        <h2>Novo módulo 02</h2>
+        <p>Espaço reservado. Edite este cartão quando o módulo estiver pronto.</p>
+        <span class="tag">ESPAÇO RESERVADO</span>
+      </button>
+
+      <button class="tile placeholder" type="button" data-placeholder="Módulo 03">
+        <div class="tile-top"><span class="symbol">＋</span></div>
+        <h2>Novo módulo 03</h2>
+        <p>Espaço reservado. Edite este cartão quando o módulo estiver pronto.</p>
+        <span class="tag">ESPAÇO RESERVADO</span>
+      </button>
+    </section>
+
+    <div class="message" id="message" role="status" aria-live="polite"></div>
+    <footer class="footer">Ambiente restrito à comunidade escolar · By D.S. Montenegro</footer>
+  </main>
+
+  <div class="loading" id="loading"><div><strong>PLATAFORMA 2027</strong>Verificando sua sessão...</div></div>
+
+  <script>
+    // Mesma configuração pública utilizada no login e na recuperação de senha.
+    const SUPABASE_URL = "https://fcwxitamnhdjzulfwsra.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UFIHAEJeEN98Hw1ZtVxtCg_wTXQe_j1";
+
+    // Somente estas duas contas são administradoras principais.
+    const ADMIN_EMAILS = [
+      "monte.eng@gmail.com",
+      "eem.dragao.mar@gmail.com"
+    ];
+
+    const LOGIN_PAGE = "index.html";
+    const configured =
+      SUPABASE_URL.startsWith("https://") &&
+      SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_");
+
+    const supabaseClient = configured
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+      : null;
+
+    const $ = (id) => document.getElementById(id);
+    const message = $("message");
+
+    function showMessage(text, isError = false) {
+      message.textContent = text;
+      message.className = `message show${isError ? " error" : ""}`;
+    }
+
+    function normalizeEmail(email) {
+      return (email || "").trim().toLowerCase();
+    }
+
+    async function initializeMenu() {
+      if (!supabaseClient) {
+        $("loading").innerHTML = "<div><strong>Configuração necessária</strong>Confira a Project URL e a Publishable Key do projeto.</div>";
+        return;
+      }
+
+      try {
+        const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+        if (sessionError || !sessionData.session) {
+          window.location.replace(LOGIN_PAGE);
+          return;
+        }
+
+        const { data: userData, error: userError } = await supabaseClient.auth.getUser();
+        if (userError || !userData.user) {
+          await supabaseClient.auth.signOut();
+          window.location.replace(LOGIN_PAGE);
+          return;
+        }
+
+        const email = normalizeEmail(userData.user.email);
+        const isAdmin = ADMIN_EMAILS.includes(email);
+
+        $("userEmail").textContent = email;
+        $("roleBadge").textContent = isAdmin ? "ADMINISTRADOR" : "PROFESSOR";
+        $("roleBadge").classList.toggle("teacher", !isAdmin);
+
+        const generateButton = $("generateIdButton");
+        if (!isAdmin) {
+          generateButton.disabled = true;
+          generateButton.setAttribute("aria-disabled", "true");
+          $("generateLock").textContent = "🔒";
+          $("generateDescription").textContent = "Acesso exclusivo aos administradores da plataforma.";
+          $("generateTag").textContent = "ACESSO RESTRITO";
+        } else {
+          $("generateLock").textContent = "✓";
+        }
+
+        $("loading").style.display = "none";
+        $("app").style.display = "block";
+      } catch (error) {
+        console.error("Erro ao iniciar o menu:", error);
+        $("loading").innerHTML = "<div><strong>Não foi possível carregar o menu</strong>Verifique sua conexão e tente entrar novamente.</div>";
+      }
+    }
+
+    $("logoutButton").addEventListener("click", async () => {
+      $("logoutButton").disabled = true;
+      $("logoutButton").textContent = "SAINDO...";
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) {
+        $("logoutButton").disabled = false;
+        $("logoutButton").textContent = "Sair da conta";
+        showMessage("Não foi possível encerrar a sessão. Tente novamente.", true);
+        return;
+      }
+      window.location.replace(LOGIN_PAGE);
+    });
+
+    $("generateIdButton").addEventListener("click", () => {
+      if ($("generateIdButton").disabled) return;
+      window.location.href = "gerar-id-professor.html";
+    });
+
+    document.querySelectorAll("[data-module]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const moduleName = button.dataset.module;
+
+        // Conselho de Classe 2027.
+        if (moduleName === "Conselho de Classe 2027") {
+          window.location.href = "conselho.html";
+          return;
+        }
+
+        // Módulo de cadastro de alunos.
+        if (moduleName === "Cadastrar Aluno") {
+          window.location.href = "cadastro-aluno.html";
+          return;
+        }
+
+        // Módulo de ocorrências disciplinares.
+        if (moduleName === "Ocorrências Disciplinares de Aluno") {
+          window.location.href = "ocorrencias.html";
+          return;
+        }
+
+        // Reservas, histórico e registro de problemas em um único arquivo.
+        if (moduleName === "Reservas de Equipamentos") {
+          window.location.href = "reservas.html";
+          return;
+        }
+
+        // DESTINOS DOS PRÓXIMOS MÓDULOS: acrescente novas condições aqui.
+        // Exemplo: if (moduleName === "Nome do módulo") {
+        //   window.location.href = "arquivo-do-modulo.html"; return;
+        // }
+        showMessage(`O módulo "${moduleName}" ainda está em preparação.`);
+      });
+    });
+
+    document.querySelectorAll("[data-placeholder]").forEach((button) => {
+      button.addEventListener("click", () => {
+        showMessage(`O espaço "${button.dataset.placeholder}" está reservado para um próximo módulo.`);
+      });
+    });
+
+    initializeMenu();
+  </script>
+</body>
+</html>

@@ -88,7 +88,11 @@ const $=id=>document.getElementById(id);
 function status(msg,read=false){$('status').textContent=msg;$('status').className='header-status';$('status').style.color=read?'#f6dfae':'var(--muted)'}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function turnoDaTurma(t){return /D$/.test(t)||t==='3º C'?'noturno':'integral'}
-function nomeAluno(a){return a.nome_social?.trim()||a.nome_completo}
+function nomeAluno(a){
+ // O nome completo é a identificação principal no Conselho de Classe.
+ // O nome social só será usado como alternativa se o nome completo estiver vazio.
+ return String(a.nome_completo||'').trim() || String(a.nome_social||'').trim() || 'Aluno sem nome';
+}
 function ehAdmin(){return admin}
 async function inicializar(){
  try{

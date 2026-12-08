@@ -294,13 +294,43 @@ $("pdfButton").addEventListener("click",()=>{
 
 function parseWorkbook(workbook){
  const sheet=workbook.Sheets[workbook.SheetNames[0]];
- return XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
+ if(!sheet) throw new Error("A planilha não possui uma aba com dados.");
+
+ // Lê a folha como matriz e procura a linha real dos cabeçalhos.
+ // Isso permite usar o modelo oficial, que tem título e orientações antes da linha 4,
+ // e também planilhas simples cujo cabeçalho começa na primeira linha.
+ const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
+ const required=["matriculasige","nomecompleto","turma"];
+ let headerIndex=-1;
+ for(let i=0;i<Math.min(matrix.length,30);i++){
+  const normalized=matrix[i].map(normalizeHeader);
+  if(required.every(key=>normalized.includes(key))){
+   headerIndex=i;
+   break;
+  }
+ }
+ if(headerIndex<0){
+  throw new Error("Não encontrei os cabeçalhos obrigatórios. Confira se a planilha contém as colunas Matrícula SIGE, Nome completo e Turma.");
+ }
+ const headers=matrix[headerIndex].map(v=>String(v??"").trim());
+ const rows=[];
+ for(const values of matrix.slice(headerIndex+1)){
+  if(!values.some(v=>String(v??"").trim()!=="")) continue;
+  const obj={};
+  headers.forEach((header,index)=>{if(header)obj[header]=values[index]??"";});
+  rows.push(obj);
+ }
+ return rows;
 }
 async function previewRows(rows){
  importRows=rows.map(mapRow).filter(r=>r.matricula_sige&&r.nome_completo&&r.turma);
  const skipped=rows.length-importRows.length;
  $("importPreview").classList.remove("hidden");
  $("importSummary").textContent=`${importRows.length} registro(s) válido(s) para prévia. ${skipped} linha(s) ignorada(s) por falta de matrícula, nome ou turma.`;
+ $("importButton").disabled=importRows.length===0;
+ if(importRows.length===0){
+  notice("importNotice","Nenhum aluno válido foi encontrado. Verifique os cabeçalhos e se Matrícula SIGE, Nome completo e Turma estão preenchidos.","error");
+ }
  $("previewBody").innerHTML="";
  importRows.slice(0,100).forEach(r=>{
   const tr=document.createElement("tr");
@@ -314,23 +344,84 @@ $("readFileButton").addEventListener("click",async()=>{
  try{const data=await file.arrayBuffer();const wb=XLSX.read(data,{type:"array",cellDates:true});await previewRows(parseWorkbook(wb));notice("importNotice","Planilha lida. Confira a prévia antes de importar.","success");}
  catch(e){notice("importNotice",`Não foi possível ler a planilha: ${e.message}`,"error");}
 });
-function googleCsvUrl(input){
- const u=new URL(input);if(!u.hostname.endsWith("google.com")||!u.pathname.includes("/spreadsheets/d/"))throw new Error("Informe um link válido do Google Sheets.");
- const m=u.pathname.match(/\/spreadsheets\/d\/([^/]+)/);if(!m)throw new Error("Não consegui identificar o código da planilha.");
- const gid=u.searchParams.get("gid")||"0";return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+function googleSheetInfo(input){
+ const u=new URL(input);
+ if(!/(^|\.)google\.com$/i.test(u.hostname)||!u.pathname.includes("/spreadsheets/d/")){
+  throw new Error("Informe um link válido do Google Sheets.");
+ }
+ const m=u.pathname.match(/\/spreadsheets\/d\/([^/]+)/);
+ if(!m)throw new Error("Não consegui identificar o código da planilha.");
+ return {id:m[1],gid:u.searchParams.get("gid")||"0"};
+}
+
+// Lê a planilha pelo endpoint de visualização do Google.
+// JSONP é usado para evitar o bloqueio CORS que ocorre em algumas contas/navegadores.
+function readGoogleSheetJSONP(info){
+ return new Promise((resolve,reject)=>{
+  const callbackName="__gsheetCallback_"+Date.now()+"_"+Math.floor(Math.random()*100000);
+  const script=document.createElement("script");
+  let settled=false;
+  const finish=(error,result)=>{
+   if(settled)return;settled=true;
+   delete window[callbackName];
+   script.remove();
+   clearTimeout(timeout);
+   error?reject(error):resolve(result);
+  };
+  const timeout=setTimeout(()=>finish(new Error("O Google não respondeu. Verifique se a planilha está compartilhada com acesso de leitor para qualquer pessoa com o link.")),20000);
+  window[callbackName]=(response)=>{
+   if(!response||response.status!=="ok"||!response.table){
+    finish(new Error("O Google não liberou os dados. Confirme o compartilhamento da planilha como leitor ou publique a aba na web."));
+    return;
+   }
+   const cols=response.table.cols||[];
+   const headers=cols.map((col,index)=>String(col.label||col.id||`Coluna ${index+1}`).trim());
+   const matrix=[headers];
+   for(const row of (response.table.rows||[])){
+    matrix.push((row.c||[]).map(cell=>{
+     if(!cell)return "";
+     // Usa o valor formatado quando disponível, especialmente em datas.
+     return cell.f!==undefined&&cell.f!==null?cell.f:(cell.v??"");
+    }));
+   }
+   finish(null,XLSX.utils.aoa_to_sheet(matrix));
+  };
+  script.onerror=()=>finish(new Error("Não foi possível acessar o Google Sheets. Verifique o link e as permissões de compartilhamento."));
+  const base=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(info.id)}/gviz/tq`;
+  const params=new URLSearchParams({
+   tqx:`out:json;responseHandler:${callbackName}`,
+   gid:info.gid,
+   headers:"0",
+   tq:"select *"
+  });
+  script.src=`${base}?${params.toString()}`;
+  document.head.appendChild(script);
+ });
 }
 $("readSheetsButton").addEventListener("click",async()=>{
+ const button=$("readSheetsButton");
+ button.disabled=true;button.textContent="LENDO GOOGLE SHEETS...";
  try{
-  const url=googleCsvUrl($("sheetsUrl").value.trim());
-  const response=await fetch(url);if(!response.ok)throw new Error("A planilha não está acessível. Compartilhe como leitura ou exporte em Excel/CSV.");
-  const text=await response.text();if(text.includes("<html")||text.includes("accounts.google.com"))throw new Error("O Google não liberou a planilha para leitura. Baixe como Excel/CSV e envie o arquivo.");
-  const wb=XLSX.read(text,{type:"string"});await previewRows(parseWorkbook(wb));notice("importNotice","Google Sheets lido. Confira a prévia antes de importar.","success");
- }catch(e){notice("importNotice",`${e.message} Se necessário, no Google Sheets use Arquivo → Fazer download → Microsoft Excel (.xlsx).`,"error");}
+  const info=googleSheetInfo($("sheetsUrl").value.trim());
+  const sheet=await readGoogleSheetJSONP(info);
+  // Reutiliza o mesmo localizador de cabeçalho do XLS/XLSX:
+  // no modelo oficial, os cabeçalhos estão na linha 4, não na primeira.
+  const rows=parseWorkbook({Sheets:{Google:sheet},SheetNames:["Google"]});
+  await previewRows(rows);
+  if(importRows.length){
+   notice("importNotice",`Google Sheets lido com sucesso: ${importRows.length} aluno(s) válido(s). Confira a prévia antes de importar.`,"success");
+  }
+ }catch(e){
+  console.error("Erro ao ler Google Sheets:",e);
+  notice("importNotice",`${e.message||"Falha ao ler o Google Sheets."} Confira se o compartilhamento está como "Qualquer pessoa com o link — Leitor".`,"error");
+ }finally{
+  button.disabled=false;button.textContent="LER GOOGLE SHEETS";
+ }
 });
 $("cancelImportButton").addEventListener("click",()=>{$("importPreview").classList.add("hidden");importRows=[];});
 $("importButton").addEventListener("click",async()=>{
  if(!currentIsAdmin){notice("importNotice","Somente administradores podem importar ou cadastrar alunos.","error");return;}
- if(!importRows.length)return;
+ if(!importRows.length){notice("importNotice","Não há alunos válidos para importar. Leia a planilha novamente e confira a prévia.","error");return;}
  if(!confirm(`Importar ${importRows.length} aluno(s)? Matrículas já existentes serão atualizadas.`))return;
  $("importButton").disabled=true;$("importButton").textContent="IMPORTANDO...";
  let ok=0,fail=0;const errors=[];
@@ -338,11 +429,19 @@ $("importButton").addEventListener("click",async()=>{
   for(let i=0;i<importRows.length;i+=100){
    const batch=importRows.slice(i,i+100).map(r=>({...r,updated_at:new Date().toISOString()}));
    const {data,error}=await db.from("alunos").upsert(batch,{onConflict:"matricula_sige"}).select("id");
-   if(error){fail+=batch.length;errors.push(error.message);}else ok+=data?.length??batch.length;
+   if(error){fail+=batch.length;errors.push(error.message);}
+   else ok+=data?.length??batch.length;
   }
-  notice("importNotice",`Importação concluída: ${ok} registro(s) gravado(s), ${fail} com erro.${errors.length?" Detalhes: "+errors.slice(0,2).join(" | "):""}`,fail?"error":"success");
+  const message=`Importação concluída: ${ok} registro(s) gravado(s), ${fail} com erro.${errors.length?" Detalhes: "+errors.slice(0,3).join(" | "):""}`;
+  notice("importNotice",message,fail?"error":"success");
   await loadStudents();await loadClasses();
- }finally{$("importButton").disabled=false;$("importButton").textContent="IMPORTAR ALUNOS PARA O SUPABASE";}
+ }catch(err){
+  console.error("Erro inesperado durante a importação:",err);
+  notice("importNotice",`Falha inesperada durante a importação: ${err.message||err}`,"error");
+ }finally{
+  $("importButton").disabled=importRows.length===0;
+  $("importButton").textContent="IMPORTAR ALUNOS PARA O SUPABASE";
+ }
 });
 init();
 </script>

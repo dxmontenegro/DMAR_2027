@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atividades por Ausência | EEMTI Dragão do Mar</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#101722;--panel:#182333;--panel2:#202e40;--line:#304157;--text:#edf3fa;--muted:#a9b8ca;--accent:#75a9e8;--danger:#d96b72;--good:#76c6a1}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0c1420,#172638);font-family:Segoe UI,Arial,sans-serif;color:var(--text);padding:24px 14px}
+main{max-width:980px;margin:auto}.top{display:flex;align-items:center;gap:16px;margin-bottom:20px}.logo{width:66px;height:66px;object-fit:contain}.top h1{font-size:1.35rem;margin:0}.top p{color:var(--muted);margin:5px 0 0;font-size:.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0;box-shadow:0 12px 28px #0003}
+h2{font-size:1.08rem;margin:0 0 14px}h3{font-size:1rem;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:.84rem;color:var(--muted);margin:0 0 6px}
+input,select,textarea{width:100%;background:#111c2a;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px;font:inherit;font-size:.92rem}
+textarea{min-height:110px;resize:vertical}.full{grid-column:1/-1}
+button{border:0;border-radius:9px;padding:11px 16px;background:#356cae;color:white;font-weight:650;cursor:pointer;margin:8px 8px 0 0}
+button.secondary{background:#35465a}button.danger{background:#9d414b}button:disabled{opacity:.55;cursor:wait}
+.actions{display:flex;flex-wrap:wrap;gap:8px}.hint,.muted{color:var(--muted);font-size:.82rem;line-height:1.5}
+.status{padding:11px 13px;border-radius:9px;background:#26384b;color:#dceafa;margin:10px 0;font-size:.88rem}
+.status.error{background:#482a32;color:#ffd9dd}.status.ok{background:#203d35;color:#d2f5e5}
+.item{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px;margin:10px 0}
+.itemhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.tag{font-size:.76rem;color:#c6dcf7;background:#304761;padding:5px 8px;border-radius:20px}
+.item p{white-space:pre-wrap;line-height:1.5;margin:10px 0}.files a{display:inline-block;color:#a9d0ff;margin:5px 12px 0 0;text-decoration:none}.files a:hover{text-decoration:underline}
+.empty{color:var(--muted);padding:14px 0}.footer{text-align:center;color:#8394a8;font-size:.78rem;margin:22px 0 8px}
+.hidden{display:none!important}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.panel{padding:15px}.top h1{font-size:1.1rem}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+<img src="imagem1.png" class="logo" alt="EEMTI Dragão do Mar">
+<div><h1>EEMTI DRAGÃO DO MAR</h1><p>Envio de atividades para ausências docentes · Plataforma 2027</p></div>
+</header>
+<div id="status" class="status">Verificando sua sessão...</div>
+<section id="app" class="hidden">
+<div class="panel">
+<div class="itemhead"><div><h2 id="welcome">Olá!</h2><div class="muted" id="roleText"></div></div><div class="actions"><button class="secondary" id="backBtn" type="button">← Voltar ao menu</button><button class="secondary" id="refreshBtn" type="button">Atualizar lista</button><button class="danger" id="logoutBtn" type="button">Sair</button></div></div>
+</div>
+<section id="teacherPanel" class="panel hidden">
+<h2>Enviar atividade para a turma</h2>
+<div class="grid">
+<div><label for="turma">Turma</label><select id="turma"><option value="">Carregando turmas...</option></select></div>
+<div><label for="disciplina">Disciplina</label><select id="disciplina"><option value="">Selecione a disciplina</option></select></div>
+<div class="full"><label for="instrucoes">Orientações para os alunos / coordenação</label><textarea id="instrucoes" placeholder="Descreva o que os alunos deverão fazer, páginas, questões, prazos e demais orientações."></textarea></div>
+<div class="full"><label for="pdfs">Arquivos em PDF (até 3 arquivos, 5 MB cada)</label><input id="pdfs" type="file" accept="application/pdf,.pdf" multiple><div class="hint">Envie somente PDFs. Os arquivos ficarão disponíveis de forma privada aos usuários autorizados da Plataforma 2027.</div></div>
+</div>
+<div class="actions"><button id="sendBtn" type="button">Enviar atividade</button></div>
+</section>
+<section class="panel">
+<h2 id="listTitle">Minhas atividades enviadas</h2>
+<div id="records"><div class="empty">Carregando...</div></div>
+</section>
+</section>
+<div class="footer">EEMTI DRAGÃO DO MAR · Plataforma 2027 · By D.S.Montenegro</div>
+</main>
+<script>
+const SUPABASE_URL = "https://fcwxitamnhdjzulfwsra.supabase.co";
+const SUPABASE_KEY = "sb_publishable_UFIHAEJeEN98Hw1ZtVxtCg_wTXQe_j1";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const BUCKET = "atividades-ausencia-2027";
+const TABLE = "atividades_ausencia_2027";
+const disciplinas = ["Matemática","Aprof. Matemática","Português","Aprof. Linguagens","Redação","História","Geografia","Física","Química","Biologia","Aprof. Nat.","Inglês","Espanhol","Educação Física","Filosofia","Sociologia","Aprof. Humanas","NTPPS"];
+let currentUser=null, isAdmin=false;
+
+const $ = id => document.getElementById(id);
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function msg(text,type=""){ $("status").textContent=text; $("status").className="status"+(type?" "+type:""); }
+function dataBR(v){return v?new Date(v).toLocaleString("pt-BR"):"";}
+function safeFileName(s){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"_");}
+
+async function iniciar(){
+ const {data:{user},error}=await db.auth.getUser();
+ if(error||!user){msg("Você precisa entrar primeiro na Plataforma 2027. Redirecionando para o login...","error");setTimeout(()=>location.href="index.html",1400);return;}
+ currentUser=user;
+ const {data:perfil,error:perfilError}=await db.from("perfis").select("nivel").eq("usuario_id",user.id).maybeSingle();
+ if(perfilError){msg("Não foi possível verificar seu perfil: "+perfilError.message,"error");return;}
+ isAdmin=perfil?.nivel==="admin";
+ $("welcome").textContent="Olá, "+(user.user_metadata?.nome||user.user_metadata?.name||user.email);
+ $("roleText").textContent=isAdmin?"Acesso da coordenação · Administrador":"Acesso do professor";
+ $("app").classList.remove("hidden");
+ if(isAdmin){$("listTitle").textContent="Todos os envios dos professores";$("teacherPanel").classList.remove("hidden");$("sendBtn").textContent="Enviar atividade";}
+ else{$("teacherPanel").classList.remove("hidden");}
+ carregarTurmas();
+ carregarRegistros();
+ msg("Sessão autenticada na Plataforma 2027.","ok");
+}
+async function carregarTurmas(){
+ const {data,error}=await db.from("alunos").select("turma");
+ const sel=$("turma");sel.innerHTML='<option value="">Selecione a turma</option>';
+ if(error){msg("Não foi possível carregar as turmas: "+error.message,"error");return;}
+ const turmas=[...new Set((data||[]).map(x=>(x.turma||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
+ turmas.forEach(t=>{const o=document.createElement("option");o.value=t;o.textContent=t;sel.appendChild(o);});
+ if(!turmas.length)sel.innerHTML='<option value="">Nenhuma turma cadastrada</option>';
+ const d=$("disciplina");disciplinas.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;d.appendChild(o);});
+}
+async function enviar(){
+ const turma=$("turma").value,disciplina=$("disciplina").value,instrucoes=$("instrucoes").value.trim(),files=[...$("pdfs").files];
+ if(!turma||!disciplina||!instrucoes||!files.length){msg("Preencha turma, disciplina, orientações e selecione ao menos um PDF.","error");return;}
+ if(files.length>3){msg("O limite é de 3 arquivos PDF por envio.","error");return;}
+ if(files.some(f=>f.type!=="application/pdf"&&!f.name.toLowerCase().endsWith(".pdf"))){msg("Todos os arquivos precisam estar no formato PDF.","error");return;}
+ if(files.some(f=>f.size>5*1024*1024)){msg("Cada PDF deve ter no máximo 5 MB.","error");return;}
+ $("sendBtn").disabled=true;msg("Enviando arquivos e registrando atividade...");
+ const paths=[];
+ try{
+  for(const f of files){
+   const path=`${currentUser.id}/${Date.now()}_${crypto.randomUUID()}_${safeFileName(f.name)}`;
+   const {error}=await db.storage.from(BUCKET).upload(path,f,{contentType:"application/pdf",upsert:false});
+   if(error)throw error;
+   paths.push(path);
+  }
+  const nome=currentUser.user_metadata?.nome||currentUser.user_metadata?.name||currentUser.email;
+  const {error}=await db.from(TABLE).insert({professor_id:currentUser.id,professor_email:currentUser.email,professor_nome:nome,turma,disciplina,instrucoes,arquivos:paths});
+  if(error)throw error;
+  $("instrucoes").value="";$("pdfs").value="";$("disciplina").value="";
+  msg("Atividade enviada com sucesso!","ok");await carregarRegistros();
+ }catch(e){
+  if(paths.length)await db.storage.from(BUCKET).remove(paths);
+  msg("Não foi possível concluir o envio: "+(e.message||e),"error");
+ }finally{$("sendBtn").disabled=false;}
+}
+async function carregarRegistros(){
+ $("records").innerHTML='<div class="empty">Carregando envios...</div>';
+ let q=db.from(TABLE).select("*").order("created_at",{ascending:false});
+ if(!isAdmin)q=q.eq("professor_id",currentUser.id);
+ const {data,error}=await q;
+ if(error){$("records").innerHTML="";msg("Erro ao carregar os registros: "+error.message,"error");return;}
+ if(!data?.length){$("records").innerHTML='<div class="empty">Nenhuma atividade enviada até o momento.</div>';return;}
+ const container=$("records");container.innerHTML="";
+ for(const item of data){
+  const card=document.createElement("article");card.className="item";
+  const fileLinks=[];
+  for(let i=0;i<(item.arquivos||[]).length;i++){
+   const {data:sd,error:se}=await db.storage.from(BUCKET).createSignedUrl(item.arquivos[i],3600);
+   if(!se&&sd?.signedUrl)fileLinks.push(`<a href="${esc(sd.signedUrl)}" target="_blank" rel="noopener">📄 Abrir PDF ${i+1}</a>`);
+  }
+  card.innerHTML=`<div class="itemhead"><div><h3>${esc(item.turma)} · ${esc(item.disciplina)}</h3><div class="muted">${esc(dataBR(item.created_at))}</div></div><span class="tag">${isAdmin?esc(item.professor_nome||item.professor_email):"Meu envio"}</span></div><p>${esc(item.instrucoes)}</p><div class="files">${fileLinks.join("")||'<span class="muted">Nenhum PDF disponível.</span>'}</div><div class="actions"><button class="danger deleteBtn" type="button">Excluir registro</button></div>`;
+  card.querySelector(".deleteBtn").addEventListener("click",()=>excluir(item));
+  container.appendChild(card);
+ }
+}
+async function excluir(item){
+ if(!confirm("Tem certeza de que deseja excluir este envio e seus PDFs?"))return;
+ msg("Excluindo registro...");
+ const {error}=await db.from(TABLE).delete().eq("id",item.id);
+ if(error){msg("Não foi possível excluir: "+error.message,"error");return;}
+ const {error:storageError}=await db.storage.from(BUCKET).remove(item.arquivos||[]);
+ if(storageError)msg("Registro excluído, mas houve uma falha ao remover um arquivo: "+storageError.message,"error");
+ else msg("Envio excluído.","ok");
+ await carregarRegistros();
+}
+$("sendBtn").addEventListener("click",enviar);
+$("refreshBtn").addEventListener("click",carregarRegistros);
+$("backBtn").addEventListener("click",()=>{location.href="menu.html";});
+$("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();location.href="index.html";});
+iniciar();
+</script>
+</body>
+</html>

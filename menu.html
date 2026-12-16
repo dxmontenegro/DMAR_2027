@@ -63,10 +63,18 @@
     .tile:disabled { cursor:not-allowed; opacity:.34; filter:saturate(.55); }
     .tile-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .symbol {
-      display:grid; place-items:center; width:48px; height:48px; border-radius:14px;
-      color:var(--gold2); background:linear-gradient(145deg,#e5b94f22,#e5b94f0b);
-      border:1px solid #e5b94f35; flex:0 0 auto;
+      display:grid; place-items:center; width:50px; height:50px; border-radius:16px;
+      color:var(--gold2); background:linear-gradient(145deg,#e5b94f26,#e5b94f09);
+      border:1px solid #e5b94f42; flex:0 0 auto;
+      box-shadow:inset 0 1px 0 #ffffff12,0 7px 18px #0002;
+      transition:transform .2s,filter .2s;
     }
+    .tile:hover:not(:disabled) .symbol { transform:translateY(-2px) scale(1.04); filter:brightness(1.15); }
+    .grid .tile:nth-child(3n+2) .symbol { color:#9fd5ff; background:linear-gradient(145deg,#4d9bd52b,#4d9bd509); border-color:#4d9bd544; }
+    .grid .tile:nth-child(3n) .symbol { color:#a9dfbd; background:linear-gradient(145deg,#58b9822b,#58b98209); border-color:#58b98244; }
+    .tile { overflow:hidden; }
+    .tile::before { content:""; position:absolute; inset:0 0 auto; height:2px; background:linear-gradient(90deg,transparent,#e5b94f88,transparent); opacity:0; transition:opacity .2s; }
+    .tile:hover:not(:disabled)::before { opacity:1; }
     .symbol svg { width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
     .tile-top { min-height:48px; }
     .tile h2 { margin:15px 0 7px; font-size:16px; line-height:1.35; }
@@ -157,6 +165,13 @@
         <span class="tag">SOMENTE ADMINISTRADORES</span>
       </button>
 
+      <button class="tile" type="button" data-module="Documentação da Secretaria" id="secretaryDocsButton">
+        <div class="tile-top"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 20V5a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M14 3.5V8h4M8 12h8M8 16h5"/><path d="m15 18 1.5 1.5L20 16"/></svg></span><span class="lock hidden" id="secretaryDocsLock">🔒</span></div>
+        <h2>Documentação da Secretaria</h2>
+        <p>Consulta da ficha dos alunos e arquivo digital de RG, CPF, histórico escolar e demais documentos em PDF.</p>
+        <span class="tag admin" id="secretaryDocsTag">SECRETARIA E ADMINISTRAÇÃO</span>
+      </button>
+
       <button class="tile" type="button" data-module="Conselho de Classe 2027">
         <div class="tile-top"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="m15.5 16 1.3 1.3 2.7-3"/></svg></span></div>
         <h2>Conselho de Classe 2027</h2>
@@ -166,7 +181,20 @@
     </section>
 
     <!-- =====================================================
-         ÁREA 2 — ROTINAS ESCOLARES
+         ÁREA 2 — PLANEJAMENTO PEDAGÓGICO
+    ====================================================== -->
+    <div class="section-label">Planejamento pedagógico</div>
+    <section class="grid" aria-label="Planejamento pedagógico">
+      <button class="tile" type="button" data-module="Gerador de Horários">
+        <div class="tile-top"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2.8v3M16 2.8v3M3 9h18M7 13h3M14 13h3M7 17h3M14 17h3"/></svg></span></div>
+        <h2>Gerador de Horários</h2>
+        <p>Consulta da grade de aulas por turma e professor. Administração e montagem exclusiva da coordenação.</p>
+        <span class="tag">ADMINISTRAÇÃO: ADMIN · CONSULTA: PROFESSORES</span>
+      </button>
+    </section>
+
+    <!-- =====================================================
+         ÁREA 3 — ROTINAS ESCOLARES
     ====================================================== -->
     <div class="section-label">Rotinas escolares e acompanhamento</div>
     <section class="grid" aria-label="Rotinas escolares">
@@ -282,10 +310,22 @@
 
         const email = normalizeEmail(userData.user.email);
         const isAdmin = ADMIN_EMAILS.includes(email);
+        const { data: profileData } = await supabaseClient
+          .from("perfis").select("nivel").eq("usuario_id", userData.user.id).maybeSingle();
+        const isSecretary = profileData?.nivel === "secretaria";
+        const canUseSecretaryDocs = isAdmin || isSecretary;
 
         $("userEmail").textContent = email;
-        $("roleBadge").textContent = isAdmin ? "ADMINISTRADOR" : "PROFESSOR";
-        $("roleBadge").classList.toggle("teacher", !isAdmin);
+        $("roleBadge").textContent = isAdmin ? "ADMINISTRADOR" : (isSecretary ? "SECRETARIA" : "PROFESSOR");
+        $("roleBadge").classList.toggle("teacher", !isAdmin && !isSecretary);
+
+        const secretaryDocsButton = $("secretaryDocsButton");
+        secretaryDocsButton.disabled = !canUseSecretaryDocs;
+        if (!canUseSecretaryDocs) {
+          secretaryDocsButton.setAttribute("aria-disabled", "true");
+          $("secretaryDocsLock").classList.remove("hidden");
+          $("secretaryDocsTag").textContent = "ACESSO RESTRITO";
+        }
 
         const generateButton = $("generateIdButton");
         if (!isAdmin) {
@@ -328,6 +368,12 @@
       button.addEventListener("click", () => {
         const moduleName = button.dataset.module;
 
+        // Documentação digital dos estudantes — acesso de admin e secretaria.
+        if (moduleName === "Documentação da Secretaria") {
+          window.location.href = "documentacao-alunos.html";
+          return;
+        }
+
         // Conselho de Classe 2027.
         if (moduleName === "Conselho de Classe 2027") {
           window.location.href = "conselho.html";
@@ -337,6 +383,12 @@
         // Módulo de cadastro de alunos.
         if (moduleName === "Cadastrar Aluno") {
           window.location.href = "cadastro-aluno.html";
+          return;
+        }
+
+        // Gerador de horários: administradores editam; professores consultam.
+        if (moduleName === "Gerador de Horários") {
+          window.location.href = "gerador-horarios.html";
           return;
         }
 
